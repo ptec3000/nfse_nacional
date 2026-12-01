@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.8.0
+
+- Atividade de evento: `servico[:evento] = {descricao:, inicio:, fim:, codigo:}` ou `{descricao:, inicio:, fim:, endereco: {cep:, logradouro:, numero:, complemento:, bairro:}}` vai em `serv/atvEvento`, depois do `comExt` e antes do `infoCompl`, nos dois leiautes (`desc`/`id` no `:atual`, `xNome`/`idAtvEvt` no `:rtc`). A Sefin exige o grupo em serviços como o 12.09.03.
+- O XSD pede o código do evento na prefeitura ou o endereço; com os dois, vai o código. As datas aceitam `Date` ou `"AAAA-MM-DD"`.
+- Sem local, descrição vazia ou acima de 255 caracteres, data inválida ou fim antes do início, código acima de 30 caracteres ou endereço fora do XSD levantam `ArgumentError` ao criar a DPS. Sem `servico[:evento]`, a DPS sai igual à da 0.7.0.
+- `NfseNacional::Dps.atividade_evento(evento)` confere e normaliza o evento sem montar a DPS (mesmas regras e mensagens), para quem emite recusar o pedido antes de criar a nota.
+- O `cMun` do evento (só para os subitens 12.13 e 17.10 com evento fora do local da prestação) ainda não é enviado.
+
 ## 0.7.0
 
 - Informações complementares: `servico[:informacoes_complementares]` vai em `serv/infoCompl/xInfComp`, nos dois leiautes. Os espaços das pontas são tirados; vazio ou só espaços não gera o grupo. Mais de 2000 caracteres (o limite do `TSDescInfCompl`) levanta `ArgumentError` ao criar a DPS. O DANFSe da gem `danfse` já mostra o campo como "Inf. Cont.".

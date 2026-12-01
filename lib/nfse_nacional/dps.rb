@@ -49,6 +49,7 @@ module NfseNacional
         end
         @national_address = national_address(tomador[:endereco])
       end
+      @event = event(servico[:evento]) if servico[:evento]
     end
 
     # Não depende do leiaute: com CNPJ alfanumérico o Id só casa com o TSIdDPS do :rtc,
@@ -183,6 +184,26 @@ module NfseNacional
                   xml.mdic ext[:mdic]
                 end
               end
+              # Os dois XSDs têm o mesmo grupo com nomes diferentes: desc/id no 1.00, xNome/idAtvEvt no 1.01.
+              if (event = @event)
+                xml.atvEvento do
+                  rtc ? xml.xNome(event[:descricao]) : xml.desc(event[:descricao])
+                  xml.dtIni event[:inicio].iso8601
+                  xml.dtFim event[:fim].iso8601
+                  if event[:codigo]
+                    rtc ? xml.idAtvEvt(event[:codigo]) : xml.id_(event[:codigo])
+                  else
+                    address = event[:endereco]
+                    xml.end_ do
+                      xml.CEP address[:cep]
+                      xml.xLgr address[:logradouro]
+                      xml.nro address[:numero]
+                      xml.xCpl address[:complemento] if address[:complemento]
+                      xml.xBairro address[:bairro]
+                    end
+                  end
+                end
+              end
               unless @informacoes_complementares.empty?
                 xml.infoCompl do
                   xml.xInfComp @informacoes_complementares
@@ -275,28 +296,91 @@ module NfseNacional
     # O endereço do tomador brasileiro vai só completo: o XSD exige cMun, CEP, xLgr, nro e xBairro juntos, e um cadastro
     # pela metade sai como antes, sem <end>. Completo e fora do formato do XSD, recusa antes de chegar à Sefin.
     def national_address(address)
-      return unless address.is_a?(Hash)
+      self.class.address_values(address, required: NATIONAL_ADDRESS_REQUIRED, owner: "do tomador")
+    end
 
-      address = address.transform_keys(&:to_sym)
-      values = [*NATIONAL_ADDRESS_REQUIRED, :complemento].to_h do |key|
-        [key, address[key].to_s.gsub(/[‘’“”–—]/, TYPOGRAPHIC).gsub(/[[:space:]]+/, " ").strip]
-      end
-      return if NATIONAL_ADDRESS_REQUIRED.any? { |key| values[key].empty? }
+    def event(evento) = self.class.atividade_evento(evento)
 
-      values[:cep] = values[:cep].gsub(/\D/, "")
-      raise ArgumentError, "CEP do tomador inválido: informe 8 dígitos" unless values[:cep].match?(/\A\d{8}\z/)
-      unless values[:municipio_ibge].match?(/\A\d{7}\z/)
-        raise ArgumentError, "Código IBGE do município do tomador inválido: informe 7 dígitos"
-      end
-      NATIONAL_ADDRESS_LIMITS.each do |key, (label, limit)|
-        next if values[key].empty?
-        raise ArgumentError, "O #{label} do tomador passa de #{limit} caracteres" if values[key].length > limit
-        unless values[key].match?(XSD_TEXT)
-          raise ArgumentError, "O #{label} do tomador tem caractere não aceito pela Sefin: #{values[key]}"
+    # Endereço de um lugar no Brasil, sem município (TCEnderecoSimples com CEP): o do evento.
+    SIMPLE_ADDRESS_REQUIRED = %i[cep logradouro numero bairro].freeze
+    # TSDesc255 e TSIdeEvento.
+    EVENT_DESCRIPTION_MAX = 255
+    EVENT_CODE_MAX = 30
+
+    class << self
+      # Confere e normaliza servico[:evento] como a DPS o leva em serv/atvEvento, para quem emite recusar o pedido antes
+      # de montar a nota: {descricao:, inicio:, fim:, codigo:} ou {descricao:, inicio:, fim:, endereco: {cep:,
+      # logradouro:, numero:, complemento:, bairro:}}. O XSD exige o código do evento na prefeitura ou o endereço; com os
+      # dois, vai o código. Fora do XSD, levanta ArgumentError com a mensagem para o usuário.
+      def atividade_evento(evento)
+        raise ArgumentError, "Evento inválido: informe descrição, datas e código ou endereço" unless evento.is_a?(Hash)
+
+        evento = evento.transform_keys(&:to_sym)
+        description = xsd_text(evento[:descricao])
+        raise ArgumentError, "Informe a descrição do evento" if description.empty?
+        if description.length > EVENT_DESCRIPTION_MAX
+          raise ArgumentError, "A descrição do evento passa de #{EVENT_DESCRIPTION_MAX} caracteres"
         end
+        unless description.match?(XSD_TEXT)
+          raise ArgumentError, "A descrição do evento tem caractere não aceito pela Sefin: #{description}"
+        end
+
+        starts_on = event_date(evento[:inicio], "início")
+        ends_on = event_date(evento[:fim], "fim")
+        raise ArgumentError, "A data de fim do evento é anterior à de início" if ends_on < starts_on
+
+        code = xsd_text(evento[:codigo])
+        raise ArgumentError, "O código do evento passa de #{EVENT_CODE_MAX} caracteres" if code.length > EVENT_CODE_MAX
+        if code.empty?
+          address = address_values(evento[:endereco], required: SIMPLE_ADDRESS_REQUIRED, owner: "do evento")
+          unless address
+            raise ArgumentError, "Evento sem local: informe o código do evento na prefeitura ou o endereço com CEP, " \
+              "logradouro, número e bairro"
+          end
+        end
+
+        {descricao: description, inicio: starts_on, fim: ends_on, codigo: (code unless code.empty?), endereco: address}
       end
-      values[:complemento] = nil if values[:complemento].empty?
-      values
+
+      # Uso interno. Devolve nil quando falta um campo obrigatório; completo e fora do formato do XSD, levanta
+      # ArgumentError.
+      def address_values(address, required:, owner:) # :nodoc:
+        return unless address.is_a?(Hash)
+
+        address = address.transform_keys(&:to_sym)
+        values = [*required, :complemento].to_h { |key| [key, xsd_text(address[key])] }
+        return if required.any? { |key| values[key].empty? }
+
+        values[:cep] = values[:cep].gsub(/\D/, "")
+        raise ArgumentError, "CEP #{owner} inválido: informe 8 dígitos" unless values[:cep].match?(/\A\d{8}\z/)
+        if values.key?(:municipio_ibge) && !values[:municipio_ibge].match?(/\A\d{7}\z/)
+          raise ArgumentError, "Código IBGE do município #{owner} inválido: informe 7 dígitos"
+        end
+        NATIONAL_ADDRESS_LIMITS.each do |key, (label, limit)|
+          next if values[key].empty?
+          raise ArgumentError, "O #{label} #{owner} passa de #{limit} caracteres" if values[key].length > limit
+          unless values[key].match?(XSD_TEXT)
+            raise ArgumentError, "O #{label} #{owner} tem caractere não aceito pela Sefin: #{values[key]}"
+          end
+        end
+        values[:complemento] = nil if values[:complemento].empty?
+        values
+      end
+
+      private
+
+      def xsd_text(value)
+        value.to_s.gsub(/[‘’“”–—]/, TYPOGRAPHIC).gsub(/[[:space:]]+/, " ").strip
+      end
+
+      # TSData: AAAA-MM-DD, de 2000 a 2099.
+      def event_date(value, label)
+        date = value.is_a?(Date) ? value.to_date : Date.iso8601(value.to_s)
+        raise Date::Error unless (2000..2099).cover?(date.year)
+        date
+      rescue Date::Error
+        raise ArgumentError, "Data de #{label} do evento inválida: informe AAAA-MM-DD"
+      end
     end
 
     def foreign_tomador?

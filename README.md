@@ -45,6 +45,8 @@ dps = NfseNacional::Dps.new(
   ver_aplic: "MeuApp-1"
 )
 # Opcional: servico[:informacoes_complementares] (até 2000 caracteres) vai em serv/infoCompl/xInfComp.
+# Opcional: servico[:evento] = {descricao:, inicio: "2026-12-05", fim: "2026-12-07", codigo: "..."} (ou endereco: {cep:,
+# logradouro:, numero:, complemento:, bairro:} no lugar do código) vai em serv/atvEvento; serviços como o 12.09.03 o exigem.
 
 client = NfseNacional::Client.new(
   certificado: certificado, ambiente: :homologacao, ver_aplic: "MeuApp-1"
