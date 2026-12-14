@@ -6,6 +6,7 @@
 - `Client#cancelar(..., leiaute: :rtc)` e `Cancelamento.new(..., leiaute: :rtc)` mandam o pedido na versão 1.02 e o validam no XSD de eventos 1.02; `Schema.validate_cancelamento!(xml, leiaute:)` escolhe o XSD. Sem `leiaute`, o pedido continua na 1.00. Leiaute desconhecido levanta `ArgumentError`.
 - A chave de acesso das NFS-e 1.02 traz letras no fim (série da DPS + código aleatório alfanumérico). Quem guarda ou valida a chave como só números precisa aceitar `[0-9A-Z]`.
 - Produção: o endpoint `/SefinNacional` usado pela gem continua na versão 1.01; o `/v2` (versão 1.02) ainda não é suportado.
+- No `:rtc`, o cancelamento aceita CNPJ do autor com letras (o XSD de eventos 1.02 aceita) e a chave de idempotência do pedido leva o leiaute, para não reaproveitar a resposta de um pedido 1.00 recusado; no `:atual`, a chave é a mesma de antes.
 - Testado na homologação em 14/12/2026: DPS 1.02 autorizada e cancelada com o pedido 1.02.
 
 ## 0.8.0

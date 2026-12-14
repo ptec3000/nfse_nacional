@@ -224,6 +224,18 @@ class NfseNacionalClientTest < NfseNacional::TestCase
     assert_equal "1.02", Nokogiri::XML(sent).root["versao"]
   end
 
+  test "pedido :rtc usa outra chave de idempotência que o :atual; o :atual mantém a de antes" do
+    keys = []
+    stub_request(:post, "#{BASE}/nfse/#{KEY}/eventos").with { |request| keys << request.headers.fetch("Idempotency-Key") }
+      .to_return(status: 201, body: JSON.generate(eventoXmlGZipB64: pack("<evento/>")))
+    args = [KEY, {cnpj_autor: "12345678000195", motivo: "Erro na emissão da nota fiscal"}]
+    @client.cancelar(args[0], **args[1])
+    @client.cancelar(args[0], **args[1], leiaute: :rtc)
+    antiga = Digest::SHA256.hexdigest(JSON.generate([:homologacao, KEY, "12345678000195", "1", "Erro na emissão da nota fiscal", "1"]))
+    assert_equal antiga, keys.first
+    refute_equal keys.first, keys.last
+  end
+
   test "cancelamento inválido não faz POST" do
     assert_raises(NfseNacional::Schema::Invalid) { @client.cancelar(KEY, cnpj_autor: "12345678000195", motivo: "curto") }
     assert_not_requested :post, "#{BASE}/nfse/#{KEY}/eventos"

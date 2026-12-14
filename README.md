@@ -90,9 +90,10 @@ when :issued
     warn "Falha de rede ou da Sefin. Tente de novo."
   end
 
+  # Na homologação, o pedido precisa do leiaute :rtc (versão 1.02) desde 08/12/2026.
   cancelamento = client.cancelar(
     chave, cnpj_autor: "12345678000195",
-    motivo: "Erro na emissão da nota de teste"
+    motivo: "Erro na emissão da nota de teste", leiaute: :rtc
   )
   warn cancelamento.errors.join("; ") unless cancelamento.status == :issued
 when :not_found

@@ -53,8 +53,11 @@ module NfseNacional
         codigo_motivo: codigo_motivo, numero_pedido: numero_pedido, ver_aplic: @ver_aplic, leiaute: leiaute).to_xml
       Schema.validate_cancelamento!(xml, leiaute: leiaute)
       signed = Signer.new(@certificado).sign(xml, node: "infPedReg")
-      # Exclui dhEvento para manter a mesma chave em tentativas posteriores.
-      key = Digest::SHA256.hexdigest(JSON.generate([@ambiente, access_key, Documento.normalizar(cnpj_autor).to_s, codigo_motivo.to_s, motivo, numero_pedido.to_s]))
+      # Exclui dhEvento para manter a mesma chave em tentativas posteriores. O leiaute :rtc entra na chave para o pedido
+      # 1.02 não reaproveitar a resposta de um pedido 1.00 recusado; no :atual a chave continua a de antes.
+      parts = [@ambiente, access_key, Documento.normalizar(cnpj_autor).to_s, codigo_motivo.to_s, motivo, numero_pedido.to_s]
+      parts << leiaute.to_s unless leiaute == :atual
+      key = Digest::SHA256.hexdigest(JSON.generate(parts))
       perform("/nfse/#{URI.encode_uri_component(access_key)}/eventos", request_xml: signed, idempotency_key: key,
         payload: {pedidoRegistroEventoXmlGZipB64: gzip_base64(signed)})
     end

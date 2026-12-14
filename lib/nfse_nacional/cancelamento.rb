@@ -8,13 +8,13 @@ module NfseNacional
       ver_aplic: NfseNacional::VER_APLIC, now: Time.now, leiaute: :atual)
       # O pedido vai na versão do leiaute: 1.00 no :atual, 1.02 no :rtc (a Sefin de homologação só aceita 1.02 desde 08/12/2026).
       @versao = VERSOES.fetch(leiaute) { raise ArgumentError, "Leiaute desconhecido: #{leiaute.inspect}" }
-      # O leiaute 1.00 não admite sequência em infPedReg (TSIdPedRefEvt).
-      raise ArgumentError, "Leiaute 1.00 suporta apenas numero_pedido 1" unless numero_pedido.to_s == "1"
+      # Nem o 1.00 (TSIdPedRefEvt) nem o 1.02 (TSIdPedRegEvt) admitem sequência no Id do pedido.
+      raise ArgumentError, "O pedido de cancelamento suporta apenas numero_pedido 1" unless numero_pedido.to_s == "1"
       @access_key = access_key
       @ambiente = AMBIENTES.fetch(ambiente)
       @cnpj_autor = Documento.normalizar(cnpj_autor).to_s
-      if Documento.alfanumerico?(@cnpj_autor)
-        raise ArgumentError, "Cancelamento com CNPJ alfanumérico ainda não é aceito: o XSD de eventos 1.00 só admite números"
+      if leiaute == :atual && Documento.alfanumerico?(@cnpj_autor)
+        raise ArgumentError, "Cancelamento com CNPJ alfanumérico só no leiaute :rtc: o XSD de eventos 1.00 só admite números"
       end
       @motivo = motivo
       @codigo_motivo = codigo_motivo
