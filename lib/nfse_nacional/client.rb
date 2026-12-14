@@ -48,10 +48,10 @@ module NfseNacional
       perform("/nfse/#{URI.encode_uri_component(access_key)}", lookup: true)
     end
 
-    def cancelar(access_key, cnpj_autor:, motivo:, codigo_motivo: "1", numero_pedido: 1)
-      xml = Cancelamento.new(access_key: access_key, ambiente: @ambiente, cnpj_autor: cnpj_autor,
-        motivo: motivo, codigo_motivo: codigo_motivo, numero_pedido: numero_pedido, ver_aplic: @ver_aplic).to_xml
-      Schema.validate_cancelamento!(xml)
+    def cancelar(access_key, cnpj_autor:, motivo:, codigo_motivo: "1", numero_pedido: 1, leiaute: :atual)
+      xml = Cancelamento.new(access_key: access_key, ambiente: @ambiente, cnpj_autor: cnpj_autor, motivo: motivo,
+        codigo_motivo: codigo_motivo, numero_pedido: numero_pedido, ver_aplic: @ver_aplic, leiaute: leiaute).to_xml
+      Schema.validate_cancelamento!(xml, leiaute: leiaute)
       signed = Signer.new(@certificado).sign(xml, node: "infPedReg")
       # Exclui dhEvento para manter a mesma chave em tentativas posteriores.
       key = Digest::SHA256.hexdigest(JSON.generate([@ambiente, access_key, Documento.normalizar(cnpj_autor).to_s, codigo_motivo.to_s, motivo, numero_pedido.to_s]))

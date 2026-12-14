@@ -59,6 +59,23 @@ class NfseNacionalCancelamentoTest < NfseNacional::TestCase
     assert_equal "Cancelamento com CNPJ alfanumérico ainda não é aceito: o XSD de eventos 1.00 só admite números", error.message
   end
 
+  test "leiaute :rtc manda o pedido na versão 1.02 e passa no XSD de eventos 1.02" do
+    xml = cancellation(leiaute: :rtc).to_xml
+    NfseNacional::Schema.validate_cancelamento!(xml, leiaute: :rtc)
+    assert_equal "1.02", Nokogiri::XML(xml).root["versao"]
+    assert_raises(NfseNacional::Schema::Invalid) { NfseNacional::Schema.validate_cancelamento!(cancellation.to_xml, leiaute: :rtc) }
+  end
+
+  test "sem leiaute, o pedido continua na versão 1.00" do
+    xml = cancellation.to_xml
+    NfseNacional::Schema.validate_cancelamento!(xml)
+    assert_equal "1.00", Nokogiri::XML(xml).root["versao"]
+  end
+
+  test "leiaute desconhecido é recusado" do
+    assert_raises(ArgumentError) { cancellation(leiaute: :outro) }
+  end
+
   private
 
   def cancellation(**attributes)

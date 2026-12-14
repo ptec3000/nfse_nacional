@@ -166,7 +166,7 @@ class NfseNacionalDpsTest < NfseNacional::TestCase
     xml = dps(ibs_cbs: IBS_CBS).to_xml(leiaute: :rtc)
     NfseNacional::Schema.validate_dps!(xml, leiaute: :rtc)
     doc = Nokogiri::XML(xml).remove_namespaces!
-    assert_equal "1.01", doc.root["versao"]
+    assert_equal "1.02", doc.root["versao"]
     assert_equal %w[tpAmb dhEmi verAplic serie nDPS dCompet tpEmit finNFSe cLocEmi prest toma indDest serv valores IBSCBS],
       doc.at("infDPS").element_children.map(&:name)
     assert_equal %w[cTribNac cTribMun cNBS xDescServ], doc.at("cServ").element_children.map(&:name)
@@ -255,7 +255,7 @@ class NfseNacionalDpsTest < NfseNacional::TestCase
     xml = dps(ibs_cbs: IBS_CBS).to_xml(leiaute: :rtc)
     NfseNacional::Schema.validate_dps!(xml, leiaute: :rtc)
     doc = Nokogiri::XML(xml).remove_namespaces!
-    assert_equal "1.01", doc.root["versao"]
+    assert_equal "1.02", doc.root["versao"]
     names = doc.at("infDPS").element_children.map(&:name)
     assert_equal %w[tpAmb dhEmi verAplic serie nDPS dCompet tpEmit finNFSe cLocEmi prest toma indDest serv valores IBSCBS], names
     assert_equal "0", doc.at("infDPS > finNFSe").text

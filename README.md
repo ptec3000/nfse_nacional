@@ -10,7 +10,7 @@ Monta a DPS, valida nos XSDs oficiais, assina com o certificado A1 e conversa co
 
 ## O que ela cobre
 
-- Leiautes `:atual` (XSD 1.00) e `:rtc` (1.01 com IBS/CBS, NT 009, com os esquemas oficiais da produção restrita de 20/10/2026; origem em [`ORIGEM.md`](lib/nfse_nacional/schemas/rtc/ORIGEM.md)).
+- Leiautes `:atual` (XSD 1.00) e `:rtc` (1.02 com IBS/CBS, NT 009, com os esquemas oficiais de 08/12/2026; origem em [`ORIGEM.md`](lib/nfse_nacional/schemas/rtc/ORIGEM.md)).
 - Tomador no Brasil e no exterior, inclusive comércio exterior.
 - CPF e CNPJ, inclusive o CNPJ alfanumérico (no leiaute `:rtc`).
 - Simples Nacional e regime normal.
@@ -22,7 +22,7 @@ Monta a DPS, valida nos XSDs oficiais, assina com o certificado A1 e conversa co
 Requer Ruby 3.4 ou superior. No Gemfile:
 
 ```ruby
-gem "nfse_nacional", github: "ptec3000/nfse_nacional", tag: "v0.3.0"
+gem "nfse_nacional", github: "ptec3000/nfse_nacional", tag: "v0.9.0"
 ```
 
 Depois, `bundle install` e:
@@ -180,7 +180,7 @@ NfseNacional::Documento.valido?("111.111.111-11")         # => false
 
 ## Quando a Sefin muda o leiaute
 
-O leiaute `:rtc` acompanha a versão 1.01 com IBS/CBS da reforma tributária (NT 009). Os XSDs são os oficiais da produção restrita publicados em 20/10/2026, sem alterações; a origem e o hash do pacote estão em [`schemas/rtc/ORIGEM.md`](lib/nfse_nacional/schemas/rtc/ORIGEM.md). Segundo o Comitê Gestor, essa versão entra em produção em 01/12/2026.
+O leiaute `:rtc` acompanha a versão 1.02 com IBS/CBS da reforma tributária (NT 009). Os XSDs são os oficiais publicados em 08/12/2026, sem alterações; a origem e o hash do pacote estão em [`schemas/rtc/ORIGEM.md`](lib/nfse_nacional/schemas/rtc/ORIGEM.md). Desde 08/12/2026 a homologação só aceita a versão 1.02. Na produção, o endpoint atual da gem (`/SefinNacional`) segue na versão 1.01 e o `/v2`, que aceita a 1.02, ainda não é usado pela gem. Para cancelar uma nota da homologação, passe `leiaute: :rtc` a `cancelar` (pedido na versão 1.02); sem ele, o pedido vai na 1.00.
 
 Para atualizar: acrescente uma fixture com XML que a Sefin aceitou, sem dados reais de pessoas, e um teste que cubra o caso. Publique uma versão nova da gem com o ajuste e os apps passam a usar a nova tag. Assim cada app escolhe quando adotar a mudança.
 

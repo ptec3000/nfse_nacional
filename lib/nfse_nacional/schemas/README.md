@@ -14,9 +14,9 @@ Incluímos os oito XSDs de DPS, NFS-e e eventos previstos na tarefa;
 os schemas de CNC, sem uso nesta biblioteca, não foram copiados.
 
 `1.01/` traz os quatro XSDs de DPS do diretório `Schemas/1.01/` do mesmo pacote, sem
-alterações. `rtc/` é derivado deles para o leiaute que a homologação aceita desde
-19/10/2026 (ver `rtc/PATCH.md`). `Schema.validate_dps!(xml, leiaute: :rtc)` usa `rtc/`;
-o leiaute `:atual` continua no conjunto 1.00 acima.
+alterações. `rtc/` traz o pacote oficial da versão 1.02 (NT 009, 08/12/2026; ver `rtc/ORIGEM.md`), a única que a
+homologação aceita desde 08/12/2026. `Schema.validate_dps!(xml, leiaute: :rtc)` e
+`Schema.validate_cancelamento!(xml, leiaute: :rtc)` usam `rtc/`; o leiaute `:atual` continua no conjunto 1.00 acima.
 
 O `dhEmi` deve manter o fuso `-03:00`: use `Time.current` com
 `config.time_zone = "Brasilia"`. Com `+00:00`, a Sefin devolve E0008

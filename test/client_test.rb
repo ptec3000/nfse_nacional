@@ -211,6 +211,19 @@ class NfseNacionalClientTest < NfseNacional::TestCase
     assert_equal keys.first, keys.last
   end
 
+  test "cancela no leiaute rtc com o pedido na versão 1.02" do
+    sent = nil
+    stub_request(:post, "#{BASE}/nfse/#{KEY}/eventos").with do |request|
+      sent = Zlib.gunzip(Base64.decode64(JSON.parse(request.body).fetch("pedidoRegistroEventoXmlGZipB64")))
+      true
+    end.to_return(status: 201, body: JSON.generate(eventoXmlGZipB64: pack("<evento/>")))
+
+    result = @client.cancelar(KEY, cnpj_autor: "12345678000195", motivo: "Erro na emissão da nota fiscal", leiaute: :rtc)
+
+    assert_equal :issued, result.status
+    assert_equal "1.02", Nokogiri::XML(sent).root["versao"]
+  end
+
   test "cancelamento inválido não faz POST" do
     assert_raises(NfseNacional::Schema::Invalid) { @client.cancelar(KEY, cnpj_autor: "12345678000195", motivo: "curto") }
     assert_not_requested :post, "#{BASE}/nfse/#{KEY}/eventos"

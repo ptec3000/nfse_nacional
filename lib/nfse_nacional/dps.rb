@@ -69,7 +69,7 @@ module NfseNacional
     # de 2027 (Ato Conjunto RFB/CGIBS nº 7/2026). Quem decide se ele é obrigatório é quem emite.
     def ibs_cbs_blank? = @ibs_cbs.to_h.values.all? { |value| value.to_s.strip.empty? }
 
-    # :rtc é o leiaute da NT 009 v1.01 (XSD da produção restrita de 24/11/2026: finNFSe, indDest no infDPS, IBSCBS);
+    # :rtc é o leiaute da NT 009, versão 1.02 (XSD oficial de 08/12/2026: finNFSe, indDest no infDPS, IBSCBS);
     # :atual é o de produção até ela virar.
     def to_xml(leiaute: :atual)
       raise ArgumentError, "Leiaute desconhecido: #{leiaute.inspect}" unless LEIAUTES.include?(leiaute)
@@ -84,7 +84,7 @@ module NfseNacional
       service_value = format_decimal(@valores[:valor])
 
       builder = Nokogiri::XML::Builder.new(encoding: "UTF-8") do |xml|
-        xml.DPS("xmlns" => "http://www.sped.fazenda.gov.br/nfse", "versao" => rtc ? "1.01" : @versao) do
+        xml.DPS("xmlns" => "http://www.sped.fazenda.gov.br/nfse", "versao" => rtc ? "1.02" : @versao) do
           xml.infDPS("Id" => id) do
             xml.tpAmb @ambiente
             xml.dhEmi (@now - DHEMI_SAFETY_SECONDS).strftime("%Y-%m-%dT%H:%M:%S%:z")
