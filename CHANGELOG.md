@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.9.0
+
+- **Leiaute `:rtc` na versão 1.02** (XSD oficial de 08/12/2026, `esquemas-xsd-v1.02-20261208.zip`). Desde 08/12/2026 a homologação da Sefin recusa a DPS e o pedido de evento na 1.01 com `E1235 ... The value '1.01' is invalid according to its datatype 'TVerNFSe'`. A DPS `:rtc` sai igual, só com `versao="1.02"`.
+- `Client#cancelar(..., leiaute: :rtc)` e `Cancelamento.new(..., leiaute: :rtc)` mandam o pedido na versão 1.02 e o validam no XSD de eventos 1.02; `Schema.validate_cancelamento!(xml, leiaute:)` escolhe o XSD. Sem `leiaute`, o pedido continua na 1.00. Leiaute desconhecido levanta `ArgumentError`.
+- A chave de acesso das NFS-e 1.02 traz letras no fim (série da DPS + código aleatório alfanumérico). Quem guarda ou valida a chave como só números precisa aceitar `[0-9A-Z]`.
+- Produção: o endpoint `/SefinNacional` usado pela gem continua na versão 1.01; o `/v2` (versão 1.02) ainda não é suportado.
+- No `:rtc`, o cancelamento aceita CNPJ do autor com letras (o XSD de eventos 1.02 aceita) e a chave de idempotência do pedido leva o leiaute, para não reaproveitar a resposta de um pedido 1.00 recusado; no `:atual`, a chave é a mesma de antes.
+- Testado na homologação em 14/12/2026: DPS 1.02 autorizada e cancelada com o pedido 1.02.
+
 ## 0.8.0
 
 - Atividade de evento: `servico[:evento] = {descricao:, inicio:, fim:, codigo:}` ou `{descricao:, inicio:, fim:, endereco: {cep:, logradouro:, numero:, complemento:, bairro:}}` vai em `serv/atvEvento`, depois do `comExt` e antes do `infoCompl`, nos dois leiautes (`desc`/`id` no `:atual`, `xNome`/`idAtvEvt` no `:rtc`). A Sefin exige o grupo em serviços como o 12.09.03.
