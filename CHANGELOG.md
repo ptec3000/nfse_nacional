@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.10.0
+
+- `Client#consultar_dfe` busca documentos fiscais do contribuinte no ADN a partir do último NSU recebido. Para começar, informe zero.
+- `Client#consultar_eventos_adn` consulta os eventos de uma NFS-e pela chave de acesso. O resultado pode incluir a própria nota.
+- As duas consultas usam as intermediárias do certificado A1 no TLS e devolvem `AdnResult` com os documentos descompactados. O cliente rejeita lotes inválidos e limita o XML de cada documento a 5 MiB.
+
 ## 0.9.0
 
 - **Leiaute `:rtc` na versão 1.02** (XSD oficial de 08/12/2026, `esquemas-xsd-v1.02-20261208.zip`). Desde 08/12/2026 a homologação da Sefin recusa a DPS e o pedido de evento na 1.01 com `E1235 ... The value '1.01' is invalid according to its datatype 'TVerNFSe'`. A DPS `:rtc` sai igual, só com `versao="1.02"`.

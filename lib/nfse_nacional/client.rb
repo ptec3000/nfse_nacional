@@ -6,6 +6,7 @@ require "stringio"
 require "base64"
 require "digest"
 require "openssl"
+require "nokogiri"
 
 module NfseNacional
   class Client
@@ -17,6 +18,8 @@ module NfseNacional
       producao: "https://adn.nfse.gov.br",
       homologacao: "https://adn.producaorestrita.nfse.gov.br"
     }.freeze
+    ADN_CHAVE_NFSE = /\A[0-9]{9}[0-9A-Z]{14}[0-9]{22}[0-9A-Z]{4}[0-9]\z/
+    ADN_XML_MAX_BYTES = 5 * 1024 * 1024
     NETWORK_ERRORS = [Timeout::Error, SocketError, OpenSSL::SSL::SSLError, IOError,
       Errno::ECONNREFUSED, Errno::ECONNRESET, Errno::ENETUNREACH, Errno::EADDRNOTAVAIL, Errno::EHOSTUNREACH,
       Errno::ETIMEDOUT, Errno::EPIPE, Net::HTTPBadResponse, Net::ProtocolError].freeze
@@ -60,6 +63,25 @@ module NfseNacional
       key = Digest::SHA256.hexdigest(JSON.generate(parts))
       perform("/nfse/#{URI.encode_uri_component(access_key)}/eventos", request_xml: signed, idempotency_key: key,
         payload: {pedidoRegistroEventoXmlGZipB64: gzip_base64(signed)})
+    end
+
+    # Distribuição dos documentos do contribuinte identificado pelo A1 ou por cnpj_consulta.
+    def consultar_dfe(nsu, lote: true, cnpj_consulta: nil)
+      raise ArgumentError, "nsu deve ser inteiro não negativo" unless nsu.is_a?(Integer) && nsu >= 0
+      raise ArgumentError, "lote deve ser booleano" unless [true, false].include?(lote)
+      if cnpj_consulta && !Documento::CNPJ.match?(cnpj_consulta.to_s)
+        raise ArgumentError, "cnpj_consulta deve conter CNPJ de 14 caracteres"
+      end
+
+      query = {lote: lote.to_s}
+      query[:cnpjConsulta] = cnpj_consulta if cnpj_consulta
+      adn_distribution("/contribuintes/DFe/#{nsu}?#{URI.encode_www_form(query)}")
+    end
+
+    def consultar_eventos_adn(chave_acesso)
+      raise ArgumentError, "chave_acesso inválida" unless ADN_CHAVE_NFSE.match?(chave_acesso.to_s)
+
+      adn_distribution("/contribuintes/NFSe/#{chave_acesso}/Eventos")
     end
 
     def historico_aliquotas(municipio_ibge:, codigo_servico:)
@@ -112,6 +134,94 @@ module NfseNacional
     end
 
     private
+
+    def adn_distribution(path)
+      uri = URI("#{ADN_URLS.fetch(@ambiente)}#{path}")
+      http = adn_http
+      http.extra_chain_cert = @certificado.intermediarios
+      http.open_timeout = @open_timeout
+      http.read_timeout = @read_timeout
+      response = http.request(Net::HTTP::Get.new(uri, "Accept" => "application/json"))
+      adn_distribution_result(response)
+    rescue *NETWORK_ERRORS => error
+      AdnResult.new(status: :error, errors: ["Falha de comunicação com o ADN (#{error.class})"])
+    end
+
+    def adn_distribution_result(response)
+      code = response.code.to_i
+      data = JSON.parse(response.body.to_s)
+      raise JSON::ParserError, "resposta não é objeto" unless data.is_a?(Hash)
+
+      errors = adn_messages(data["Erros"])
+      alerts = adn_messages(data["Alertas"])
+      status = case code
+      when 200
+        case data["StatusProcessamento"]
+        when "DOCUMENTOS_LOCALIZADOS" then :documents_found
+        when "NENHUM_DOCUMENTO_LOCALIZADO" then :no_documents
+        when "REJEICAO" then :rejected
+        else :error
+        end
+      when 404
+        items = data["Erros"]
+        adn_only_missing_documents?(items) ? :no_documents : :rejected
+      when 400, 403 then :rejected
+      else :error
+      end
+      documentos = []
+      if status == :documents_found
+        lote = data["LoteDFe"]
+        raise ArgumentError, "lote inválido" unless lote.is_a?(Array) && !lote.empty?
+        documentos = lote.map do |item|
+          raise ArgumentError, "documento inválido" unless adn_documento_valido?(item)
+          xml = adn_decode_xml(item["ArquivoXml"])
+          AdnResult::Documento.new(nsu: item["NSU"], chave_acesso: item["ChaveAcesso"],
+            tipo_documento: item["TipoDocumento"], tipo_evento: item["TipoEvento"], xml: xml,
+            data_hora_geracao: item["DataHoraGeracao"])
+        end
+      end
+      AdnResult.new(status: status, documentos: documentos, tipo_consulta: data["TipoConsulta"],
+        alertas: alerts, errors: errors, http_status: code, body: response.body)
+    rescue JSON::ParserError, Zlib::Error, EOFError, ArgumentError, Nokogiri::XML::SyntaxError
+      AdnResult.new(status: :error, http_status: code, body: response.body,
+        errors: ["Resposta inválida do ADN"])
+    end
+
+    def adn_only_missing_documents?(items)
+      items.is_a?(Array) && !items.empty? && items.all? do |item|
+        item.is_a?(Hash) && %w[E2220 E2230 E2240].include?(item["Codigo"])
+      end
+    end
+
+    def adn_documento_valido?(item)
+      item.is_a?(Hash) && item["NSU"].is_a?(Integer) && item["NSU"] >= 0 &&
+        ADN_CHAVE_NFSE.match?(item["ChaveAcesso"].to_s) &&
+        item["TipoDocumento"].is_a?(String) && !item["TipoDocumento"].empty? &&
+        item["ArquivoXml"].is_a?(String)
+    end
+
+    def adn_decode_xml(encoded)
+      compressed = Base64.strict_decode64(encoded)
+      xml = Zlib::GzipReader.wrap(StringIO.new(compressed)) { |gzip| gzip.read(ADN_XML_MAX_BYTES + 1) }
+      raise ArgumentError, "XML vazio" unless xml
+      raise ArgumentError, "XML excede limite" if xml.bytesize > ADN_XML_MAX_BYTES
+
+      xml.force_encoding(Encoding::UTF_8)
+      raise ArgumentError, "XML inválido" unless xml.valid_encoding?
+
+      Nokogiri::XML(xml) { |config| config.strict.nonet }
+      xml
+    end
+
+    def adn_messages(items)
+      return [] unless items.is_a?(Array)
+
+      items.filter_map do |item|
+        next unless item.is_a?(Hash)
+        message = [item["Codigo"], item["Descricao"]].compact.join(" - ")
+        message unless message.empty?
+      end
+    end
 
     def adn_prefix(code)
       value = code.to_s
