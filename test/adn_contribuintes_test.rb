@@ -12,6 +12,22 @@ class AdnContribuintesTest < NfseNacional::TestCase
     @client = NfseNacional::Client.new(certificado: certificate)
   end
 
+  test "envia cadeia somente na distribuição ADN" do
+    certificate = NfseNacional::Certificado.new(pfx: NfseTestCertificate.pfx, senha: "teste")
+    intermediary = OpenSSL::X509::Certificate.new(certificate.certificate.to_der)
+    certificate.stub(:intermediarios, [intermediary]) do
+      client = NfseNacional::Client.new(certificado: certificate)
+      captured = []
+      original = Net::HTTP.method(:new)
+      Net::HTTP.stub(:new, ->(*args) { original.call(*args).tap { |http| captured << http } }) do
+        stub_request(:get, "#{BASE}/DFe/1?lote=true").to_return(status: 200,
+          body: JSON.generate(StatusProcessamento: "NENHUM_DOCUMENTO_LOCALIZADO", LoteDFe: []))
+        assert_equal :no_documents, client.consultar_dfe(1).status
+        assert_equal [intermediary], captured.last.extra_chain_cert
+      end
+    end
+  end
+
   test "consulta lote por NSU e CNPJ com XML descompactado" do
     body = {StatusProcessamento: "DOCUMENTOS_LOCALIZADOS", TipoConsulta: "CnpjBase", LoteDFe: [
       {NSU: 12, ChaveAcesso: KEY, TipoDocumento: "NFSE", ArquivoXml: pack("<NFSe/>")},

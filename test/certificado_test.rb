@@ -18,6 +18,19 @@ class NfseNacionalCertificadoTest < NfseNacional::TestCase
     travel_to(expiry) { assert cert.expired? }
   end
 
+  test "seleciona intermediários encadeados do PFX sem raiz nem certificados alheios" do
+    root_key, root = chain_certificate("Raiz")
+    middle_key, middle = chain_certificate("Intermediária 1", issuer: root, issuer_key: root_key)
+    upper_key, upper = chain_certificate("Intermediária 2", issuer: middle, issuer_key: middle_key)
+    leaf_key, leaf = chain_certificate("Empresa", issuer: upper, issuer_key: upper_key)
+    _other_key, other = chain_certificate("Outro")
+    pfx = OpenSSL::PKCS12.create("teste", "Empresa", leaf_key, leaf, [root, other, middle, upper]).to_der
+
+    cert = NfseNacional::Certificado.new(pfx: pfx, senha: "teste")
+    assert_equal [upper.to_der, middle.to_der], cert.intermediarios.map(&:to_der)
+    assert cert.intermediarios.frozen?
+  end
+
   test "lê CNPJ alfanumérico do subject" do
     cert = NfseNacional::Certificado.new(pfx: NfseTestCertificate.pfx(cnpj: "12ABC34501DE35"), senha: "teste")
     assert_equal "12ABC34501DE35", cert.cnpj
@@ -91,6 +104,20 @@ class NfseNacionalCertificadoTest < NfseNacional::TestCase
   end
 
   private
+
+  def chain_certificate(name, issuer: nil, issuer_key: nil)
+    key = OpenSSL::PKey::RSA.new(2048)
+    cert = OpenSSL::X509::Certificate.new
+    cert.version = 2
+    cert.serial = rand(1..1_000_000)
+    cert.subject = OpenSSL::X509::Name.new([["CN", name]])
+    cert.issuer = issuer ? issuer.subject : cert.subject
+    cert.public_key = key.public_key
+    cert.not_before = Time.utc(2020, 1, 1)
+    cert.not_after = Time.utc(2030, 1, 1)
+    cert.sign(issuer_key || key, OpenSSL::Digest.new("SHA256"))
+    [key, cert]
+  end
 
   def legacy_pfx
     original = OpenSSL::PKCS12.new(NfseTestCertificate.pfx, "teste")

@@ -4,7 +4,7 @@ module NfseNacional
   class Certificado
     class Invalid < StandardError; end
 
-    attr_reader :certificate, :key
+    attr_reader :certificate, :key, :intermediarios
 
     def initialize(pfx:, senha:)
       pkcs12 = parse_pkcs12(pfx, senha)
@@ -12,6 +12,7 @@ module NfseNacional
       @key = pkcs12.key
       raise Invalid, "Certificado A1 deve conter certificado e chave RSA" unless certificate && key.is_a?(OpenSSL::PKey::RSA)
       raise Invalid, "o certificado e a chave do arquivo não combinam" unless certificate.check_private_key(key)
+      @intermediarios = cadeia_intermediaria(pkcs12.ca_certs || []).freeze
     end
 
     def cnpj
@@ -29,6 +30,21 @@ module NfseNacional
     end
 
     private
+
+    def cadeia_intermediaria(candidatos)
+      cadeia = []
+      atual = certificate
+      loop do
+        emissor = candidatos.find do |candidate|
+          candidate.subject == atual.issuer && candidate.to_der != atual.to_der && atual.verify(candidate.public_key)
+        end
+        break unless emissor && emissor.subject != emissor.issuer && !cadeia.any? { |item| item.to_der == emissor.to_der }
+
+        cadeia << emissor
+        atual = emissor
+      end
+      cadeia
+    end
 
     def parse_pkcs12(pfx, senha)
       retried = false

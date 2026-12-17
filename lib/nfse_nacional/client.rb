@@ -138,6 +138,7 @@ module NfseNacional
     def adn_distribution(path)
       uri = URI("#{ADN_URLS.fetch(@ambiente)}#{path}")
       http = adn_http
+      http.extra_chain_cert = @certificado.intermediarios
       http.open_timeout = @open_timeout
       http.read_timeout = @read_timeout
       response = http.request(Net::HTTP::Get.new(uri, "Accept" => "application/json"))
