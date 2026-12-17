@@ -107,6 +107,31 @@ end
 
 `consultar_nfse` devolve um resultado com `nfse_xml`, o XML autorizado que pode ser entregue à [`danfse`](https://github.com/ptec3000/danfse). Confira o `status` de cada operação antes de usar o XML ou a chave de acesso.
 
+## Distribuição ADN para contribuintes
+
+O mesmo cliente usa o A1 na conexão TLS mútua com a API de contribuintes do ADN. Em `:homologacao`, a base é `https://adn.producaorestrita.nfse.gov.br/contribuintes`; em `:producao`, `https://adn.nfse.gov.br/contribuintes`.
+
+```ruby
+lote = client.consultar_dfe(1, lote: true, cnpj_consulta: "12345678000195")
+if lote.status == :documents_found
+  lote.documentos.each do |documento|
+    puts "#{documento.nsu}: #{documento.tipo_documento}"
+  end
+end
+
+eventos = client.consultar_eventos_adn("1" * 50)
+```
+
+Na homologação, a consulta por eventos também pode devolver a própria NFS-e no `LoteDFe`, mesmo sem nenhum item de tipo `EVENTO`. Filtre `tipo_documento` quando precisar somente de eventos.
+
+`consultar_dfe(nsu, lote: true, cnpj_consulta: nil)` aceita NSU inteiro não negativo. O CNPJ é opcional e deve ter 14 caracteres (incluindo o formato alfanumérico); o ADN valida seus dígitos e a autorização por CNPJ base ou procuração. Sem CNPJ, a consulta usa o titular do certificado. `lote: false` pede somente o NSU indicado; `true` pede um lote a partir dele. Avance o cursor somente com base nos NSUs recebidos. A gem não consulta páginas automaticamente nem repete requisições.
+
+Ambos os métodos devolvem `NfseNacional::AdnResult`: `status` (`:documents_found`, `:no_documents`, `:rejected`, `:error`), `documentos`, `tipo_consulta`, `alertas`, `errors`, `http_status` e `body`. Cada documento expõe `nsu`, `chave_acesso`, `tipo_documento`, `tipo_evento`, `xml` (GZip/base64 já decodificado) e `data_hora_geracao`. O corpo original permite conferir campos novos do ADN. A gem valida o XML com parser estrito sem acesso à rede e limita cada documento descompactado a 5 MiB; lote inválido retorna `:error` sem documentos parciais. `retryable?` é verdadeiro para `:error`, inclusive HTTP 429, 408, 5xx, falha de rede ou resposta malformada.
+
+O ADN pode responder 200 com `NENHUM_DOCUMENTO_LOCALIZADO` ou 404 com E2220/E2230/E2240: ambos viram `:no_documents`. Um 404 E2241 indica falta de autorização e vira `:rejected`. Não trate qualquer 404 como ausência de documento. A `TipoConsulta` da versão 1.1 pode ser `InscricaoCertificado`, `CnpjBase` ou `Procuracao`.
+
+Referências: [manual oficial ADN contribuintes v1.1](https://www.gov.br/nfse/pt-br/biblioteca/documentacao-tecnica/documentacao-atual/manual-contribuintes-api-adn-snnfse-v1-1-20261103.pdf/@@download/file) e [Swagger de produção restrita](https://adn.producaorestrita.nfse.gov.br/contribuintes/docs/index.html).
+
 ## Código municipal (cTribMun)
 
 O mesmo `client` consulta a parametrização municipal do ADN com o certificado A1 e o ambiente configurados:
