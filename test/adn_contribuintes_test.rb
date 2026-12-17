@@ -100,6 +100,7 @@ class AdnContribuintesTest < NfseNacional::TestCase
 
   test "XML malformado e documento inválido não são entregues" do
     invalid_items = [
+      {NSU: 1, ChaveAcesso: KEY, TipoDocumento: "NFSE", ArquivoXml: pack("")},
       {NSU: 1, ChaveAcesso: KEY, TipoDocumento: "NFSE", ArquivoXml: pack("<NFSe>")},
       {NSU: -1, ChaveAcesso: KEY, TipoDocumento: "NFSE", ArquivoXml: pack("<NFSe/>")},
       {NSU: 1, ChaveAcesso: "invalid", TipoDocumento: "NFSE", ArquivoXml: pack("<NFSe/>")}

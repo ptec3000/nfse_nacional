@@ -202,6 +202,7 @@ module NfseNacional
     def adn_decode_xml(encoded)
       compressed = Base64.strict_decode64(encoded)
       xml = Zlib::GzipReader.wrap(StringIO.new(compressed)) { |gzip| gzip.read(ADN_XML_MAX_BYTES + 1) }
+      raise ArgumentError, "XML vazio" unless xml
       raise ArgumentError, "XML excede limite" if xml.bytesize > ADN_XML_MAX_BYTES
 
       xml.force_encoding(Encoding::UTF_8)
