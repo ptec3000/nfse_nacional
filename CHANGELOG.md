@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.11.0
+
+- `Client.new(ambiente: :producao, api: :v2, ...)` usa `https://sefin.nfse.gov.br/v2` para consultar, emitir e cancelar. O padrão é `api: :v1` (`/SefinNacional`). As duas opções usam a mesma URL na homologação. As URLs do ADN permanecem as mesmas.
+- Em produção, `emitir` e `cancelar` exigem `leiaute: :rtc` (1.02) com `api: :v2` e `leiaute: :atual` (1.00) com `api: :v1`. Usar `:rtc` em produção sem `api: :v2` agora levanta `ArgumentError` antes da assinatura. Antes, a Sefin respondia `E1235`.
+- Qualquer erro de conexão do sistema (`SystemCallError`, como `ECONNABORTED`) agora volta como `Result` `:error`, com o `request_xml` do envio. Antes, os que não estavam na lista eram levantados, e quem chamava podia tomar um envio de resultado incerto por um que não saiu.
+- A consulta pela `/v2` em produção foi conferida em 23/12/2026. A emissão pela `/v2` ainda não foi testada na Sefin.
+
 ## 0.10.1
 
 - A folga do `dhEmi` e do `dhEvento` passa de 5 para 60 segundos. Em 23/12/2026, parte dos servidores da Sefin de produção estava de 6 a 7 segundos atrasada e recusava a DPS com `E0008` (data de emissão posterior à do processamento).

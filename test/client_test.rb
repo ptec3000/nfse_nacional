@@ -5,6 +5,7 @@ require "stringio"
 
 class NfseNacionalClientTest < NfseNacional::TestCase
   BASE = "https://sefin.producaorestrita.nfse.gov.br/SefinNacional"
+  V2 = "https://sefin.nfse.gov.br/v2"
   KEY = "1" * 50
 
   setup do
@@ -139,6 +140,7 @@ class NfseNacionalClientTest < NfseNacional::TestCase
 
   test "timeout DNS TLS conexão e reset resultam em erro retentável" do
     [Net::ReadTimeout, Net::OpenTimeout, SocketError, OpenSSL::SSL::SSLError, Errno::ECONNREFUSED, Errno::ECONNRESET,
+      Errno::ECONNABORTED, Errno::ENOTCONN,
       Errno::ENETUNREACH, Errno::EADDRNOTAVAIL, Errno::EHOSTUNREACH, Net::HTTPBadResponse, Net::ProtocolError].each do |error|
       stub_request(:post, "#{BASE}/nfse").to_raise(error)
       result = @client.emitir(@dps, idempotency_key: "digest")
@@ -288,12 +290,94 @@ class NfseNacionalClientTest < NfseNacional::TestCase
     end
   end
 
-  test "produção usa a base própria e ambiente desconhecido é recusado" do
+  test "sem api, produção continua no /SefinNacional" do
     client = NfseNacional::Client.new(certificado: @certificate, ambiente: :producao)
     request = stub_request(:get, "https://sefin.nfse.gov.br/SefinNacional/dps/123").to_return(status: 404)
     assert_equal :not_found, client.consultar_dps("DPS123").status
     assert_requested request
-    assert_raises(KeyError) { NfseNacional::Client.new(certificado: @certificate, ambiente: :invalid) }
+  end
+
+  test "api :v2 usa a URL nova em produção e a de sempre na homologação" do
+    {producao: V2, homologacao: BASE}.each do |ambiente, base|
+      client = NfseNacional::Client.new(certificado: @certificate, ambiente: ambiente, api: :v2)
+      dps_request = stub_request(:get, "#{base}/dps/123").to_return(status: 200, body: "{}")
+      nfse_request = stub_request(:get, "#{base}/nfse/#{KEY}").to_return(status: 200, body: "{}")
+
+      assert_equal :issued, client.consultar_dps("DPS123").status
+      assert_equal :issued, client.consultar_nfse(KEY).status
+      assert_requested dps_request
+      assert_requested nfse_request
+    end
+  end
+
+  test "api desconhecida é recusada" do
+    error = assert_raises(ArgumentError) { NfseNacional::Client.new(certificado: @certificate, api: :v3) }
+    assert_equal "api deve ser :v1 ou :v2", error.message
+  end
+
+  test "produção :v2 emite e cancela no leiaute :rtc" do
+    client = NfseNacional::Client.new(certificado: @certificate, ambiente: :producao, api: :v2)
+    dps = fake_dps(fixture("dps_rtc_homologacao.xml").sub("<tpAmb>2</tpAmb>", "<tpAmb>1</tpAmb>"))
+    emitir = stub_request(:post, "#{V2}/nfse").with do |request|
+      xml = unpack(JSON.parse(request.body).fetch("dpsXmlGZipB64"))
+      assert_equal "1.02", Nokogiri::XML(xml).root["versao"]
+      NfseNacional::Signer.verify!(xml, node: "infDPS")
+    end.to_return(status: 201, body: "{}")
+    cancelar = stub_request(:post, "#{V2}/nfse/#{KEY}/eventos").with do |request|
+      xml = unpack(JSON.parse(request.body).fetch("pedidoRegistroEventoXmlGZipB64"))
+      assert_equal "1.02", Nokogiri::XML(xml).root["versao"]
+      NfseNacional::Signer.verify!(xml, node: "infPedReg")
+    end.to_return(status: 201, body: "{}")
+
+    assert_equal :issued, client.emitir(dps, idempotency_key: "digest", leiaute: :rtc).status
+    assert_equal :issued, client.cancelar(KEY, cnpj_autor: "0" * 14, motivo: "Erro na nota de teste", leiaute: :rtc).status
+    assert_requested emitir, times: 1
+    assert_requested cancelar, times: 1
+  end
+
+  {
+    v2: [:atual, "em produção, a api :v2 só aceita o leiaute :rtc (1.02)"],
+    v1: [:rtc, "em produção, a api :v1 só aceita o leiaute :atual (1.00)"]
+  }.each do |api, (leiaute, mensagem)|
+    test "produção :#{api} recusa o leiaute :#{leiaute} sem chamar a Sefin" do
+      client = NfseNacional::Client.new(certificado: @certificate, ambiente: :producao, api: api)
+      dps = fake_dps(nil) { flunk "A DPS não deve ser serializada" }
+
+      NfseNacional::Signer.stub(:new, ->(*) { flunk "O XML não deve ser assinado" }) do
+        erro_emissao = assert_raises(ArgumentError) { client.emitir(dps, idempotency_key: "digest", leiaute: leiaute) }
+        erro_cancelamento = assert_raises(ArgumentError) do
+          client.cancelar(KEY, cnpj_autor: "0" * 14, motivo: "Erro na nota de teste", leiaute: leiaute)
+        end
+        assert_equal mensagem, erro_emissao.message
+        assert_equal mensagem, erro_cancelamento.message
+      end
+      assert_not_requested :any, /nfse\.gov\.br/
+    end
+  end
+
+  test "homologação aceita os dois leiautes nas duas opções" do
+    emitir = stub_request(:post, "#{BASE}/nfse").to_return(status: 201, body: "{}")
+    cancelar = stub_request(:post, "#{BASE}/nfse/#{KEY}/eventos").to_return(status: 201, body: "{}")
+    dps_rtc = fake_dps(fixture("dps_rtc_homologacao.xml"))
+
+    %i[v1 v2].each do |api|
+      client = NfseNacional::Client.new(certificado: @certificate, ambiente: :homologacao, api: api)
+      {atual: @dps, rtc: dps_rtc}.each do |leiaute, dps|
+        assert_equal :issued, client.emitir(dps, idempotency_key: "digest", leiaute: leiaute).status
+        assert_equal :issued, client.cancelar(KEY, cnpj_autor: "0" * 14, motivo: "Erro na nota de teste", leiaute: leiaute).status
+      end
+    end
+    assert_requested emitir, times: 4
+    assert_requested cancelar, times: 4
+  end
+
+  test "api não muda as URLs do ADN" do
+    client = NfseNacional::Client.new(certificado: @certificate, ambiente: :producao, api: :v2)
+    request = stub_request(:get, "https://adn.nfse.gov.br/contribuintes/DFe/0?lote=true")
+      .to_return(status: 200, body: JSON.generate(StatusProcessamento: "NENHUM_DOCUMENTO_LOCALIZADO"))
+
+    assert_equal :no_documents, client.consultar_dfe(0).status
+    assert_requested request
   end
 
   test "E1235 da Sefin vira rejected com o código" do

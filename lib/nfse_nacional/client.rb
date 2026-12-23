@@ -14,6 +14,10 @@ module NfseNacional
       producao: "https://sefin.nfse.gov.br/SefinNacional",
       homologacao: "https://sefin.producaorestrita.nfse.gov.br/SefinNacional"
     }.freeze
+    SEFIN_V2_URLS = {
+      producao: "https://sefin.nfse.gov.br/v2",
+      homologacao: SEFIN_URLS.fetch(:homologacao)
+    }.freeze
     ADN_URLS = {
       producao: "https://adn.nfse.gov.br",
       homologacao: "https://adn.producaorestrita.nfse.gov.br"
@@ -21,20 +25,23 @@ module NfseNacional
     ADN_CHAVE_NFSE = /\A[0-9]{9}[0-9A-Z]{14}[0-9]{22}[0-9A-Z]{4}[0-9]\z/
     ADN_XML_MAX_BYTES = 5 * 1024 * 1024
     NETWORK_ERRORS = [Timeout::Error, SocketError, OpenSSL::SSL::SSLError, IOError,
-      Errno::ECONNREFUSED, Errno::ECONNRESET, Errno::ENETUNREACH, Errno::EADDRNOTAVAIL, Errno::EHOSTUNREACH,
-      Errno::ETIMEDOUT, Errno::EPIPE, Net::HTTPBadResponse, Net::ProtocolError].freeze
+      SystemCallError, Net::HTTPBadResponse, Net::ProtocolError].freeze
 
-    def initialize(certificado:, ambiente: :homologacao, open_timeout: 10, read_timeout: 60,
+    def initialize(certificado:, ambiente: :homologacao, api: :v1, open_timeout: 10, read_timeout: 60,
       ver_aplic: NfseNacional::VER_APLIC)
+      raise ArgumentError, "api deve ser :v1 ou :v2" unless %i[v1 v2].include?(api)
+
       @ver_aplic = NfseNacional.ver_aplic!(ver_aplic)
       @certificado = certificado
       @ambiente = ambiente
-      @base_url = SEFIN_URLS.fetch(ambiente)
+      @api = api
+      @base_url = (api == :v2 ? SEFIN_V2_URLS : SEFIN_URLS).fetch(ambiente)
       @open_timeout = open_timeout
       @read_timeout = read_timeout
     end
 
     def emitir(dps, idempotency_key:, leiaute: :atual)
+      validar_leiaute_sefin!(leiaute)
       xml = dps.to_xml(leiaute: leiaute)
       Schema.validate_dps!(xml, leiaute: leiaute)
       signed = Signer.new(@certificado).sign(xml, node: "infDPS")
@@ -52,6 +59,7 @@ module NfseNacional
     end
 
     def cancelar(access_key, cnpj_autor:, motivo:, codigo_motivo: "1", numero_pedido: 1, leiaute: :atual)
+      validar_leiaute_sefin!(leiaute)
       xml = Cancelamento.new(access_key: access_key, ambiente: @ambiente, cnpj_autor: cnpj_autor, motivo: motivo,
         codigo_motivo: codigo_motivo, numero_pedido: numero_pedido, ver_aplic: @ver_aplic, leiaute: leiaute).to_xml
       Schema.validate_cancelamento!(xml, leiaute: leiaute)
@@ -134,6 +142,16 @@ module NfseNacional
     end
 
     private
+
+    def validar_leiaute_sefin!(leiaute)
+      return unless @ambiente == :producao
+
+      if @api == :v2
+        raise ArgumentError, "em produção, a api :v2 só aceita o leiaute :rtc (1.02)" unless leiaute == :rtc
+      else
+        raise ArgumentError, "em produção, a api :v1 só aceita o leiaute :atual (1.00)" unless leiaute == :atual
+      end
+    end
 
     def adn_distribution(path)
       uri = URI("#{ADN_URLS.fetch(@ambiente)}#{path}")
