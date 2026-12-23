@@ -25,8 +25,7 @@ module NfseNacional
     ADN_CHAVE_NFSE = /\A[0-9]{9}[0-9A-Z]{14}[0-9]{22}[0-9A-Z]{4}[0-9]\z/
     ADN_XML_MAX_BYTES = 5 * 1024 * 1024
     NETWORK_ERRORS = [Timeout::Error, SocketError, OpenSSL::SSL::SSLError, IOError,
-      Errno::ECONNREFUSED, Errno::ECONNRESET, Errno::ENETUNREACH, Errno::EADDRNOTAVAIL, Errno::EHOSTUNREACH,
-      Errno::ETIMEDOUT, Errno::EPIPE, Net::HTTPBadResponse, Net::ProtocolError].freeze
+      SystemCallError, Net::HTTPBadResponse, Net::ProtocolError].freeze
 
     def initialize(certificado:, ambiente: :homologacao, api: :v1, open_timeout: 10, read_timeout: 60,
       ver_aplic: NfseNacional::VER_APLIC)

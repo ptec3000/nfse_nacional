@@ -140,6 +140,7 @@ class NfseNacionalClientTest < NfseNacional::TestCase
 
   test "timeout DNS TLS conexão e reset resultam em erro retentável" do
     [Net::ReadTimeout, Net::OpenTimeout, SocketError, OpenSSL::SSL::SSLError, Errno::ECONNREFUSED, Errno::ECONNRESET,
+      Errno::ECONNABORTED, Errno::ENOTCONN,
       Errno::ENETUNREACH, Errno::EADDRNOTAVAIL, Errno::EHOSTUNREACH, Net::HTTPBadResponse, Net::ProtocolError].each do |error|
       stub_request(:post, "#{BASE}/nfse").to_raise(error)
       result = @client.emitir(@dps, idempotency_key: "digest")
