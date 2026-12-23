@@ -66,6 +66,15 @@ end
 
 Guarde a DPS e a chave de idempotência para reutilizá-las nas novas tentativas. Para IBS/CBS, passe `ibs_cbs: {c_ind_op: "030101", cst: "000", c_class_trib: "000001"}` à DPS e `leiaute: :rtc` a `emitir`. Sem `ibs_cbs` (ou com todos os valores em branco), a DPS `:rtc` sai sem o grupo `IBSCBS`: decida no seu sistema quando ele é obrigatório (o Simples Nacional, a partir de 2027). Use dados e certificado próprios ao integrar; os valores acima são exemplos de homologação.
 
+Em produção, use `api: :v2` para acessar `https://sefin.nfse.gov.br/v2` e `leiaute: :rtc` para emitir ou cancelar. Monte a DPS com `ambiente: :producao` para esse cliente.
+
+```ruby
+client = NfseNacional::Client.new(certificado: certificado, ambiente: :producao, api: :v2)
+result = client.emitir(dps, idempotency_key: dps.id, leiaute: :rtc)
+```
+
+O padrão `api: :v1` usa `/SefinNacional` e exige `leiaute: :atual` (1.00) em produção. Emissão e cancelamento levantam `ArgumentError` se o leiaute for incompatível com a API de produção. Na homologação, as duas opções usam a mesma URL e a Sefin decide quais leiautes aceita. As URLs do ADN permanecem as mesmas.
+
 ## Consultar e cancelar
 
 Com o mesmo `client`:
@@ -207,7 +216,7 @@ NfseNacional::Documento.valido?("111.111.111-11")         # => false
 
 ## Quando a Sefin muda o leiaute
 
-O leiaute `:rtc` acompanha a versão 1.02 com IBS/CBS da reforma tributária (NT 009). Os XSDs são os oficiais publicados em 08/12/2026, sem alterações; a origem e o hash do pacote estão em [`schemas/rtc/ORIGEM.md`](lib/nfse_nacional/schemas/rtc/ORIGEM.md). Desde 08/12/2026 a homologação só aceita a versão 1.02. Na produção, o endpoint atual da gem (`/SefinNacional`) segue na versão 1.01 e o `/v2`, que aceita a 1.02, ainda não é usado pela gem. Para cancelar uma nota da homologação, passe `leiaute: :rtc` a `cancelar` (pedido na versão 1.02); sem ele, o pedido vai na 1.00.
+O leiaute `:rtc` acompanha a versão 1.02 com IBS/CBS da reforma tributária (NT 009). Os XSDs oficiais são os publicados em 08/12/2026. A origem e o hash do pacote estão em [`schemas/rtc/ORIGEM.md`](lib/nfse_nacional/schemas/rtc/ORIGEM.md). Desde 08/12/2026 a homologação só aceita a versão 1.02. Em produção, use `api: :v2` para acessar o endpoint `/v2` com esse leiaute. Para cancelar uma nota na homologação ou na produção com `api: :v2`, passe `leiaute: :rtc` a `cancelar` para gerar o pedido na versão 1.02.
 
 Para atualizar: acrescente uma fixture com XML que a Sefin aceitou, sem dados reais de pessoas, e um teste que cubra o caso. Publique uma versão nova da gem com o ajuste e os apps passam a usar a nova tag. Assim cada app escolhe quando adotar a mudança.
 
