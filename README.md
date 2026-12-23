@@ -41,7 +41,7 @@ dps = NfseNacional::Dps.new(
   tomador: {documento: "12345678909", nome: "Cliente Exemplo", email: "cliente@example.com"},
   servico: {c_trib_nac: "010501", municipio_prestacao_ibge: "3106200", descricao: "Serviço de exemplo", nbs: "111032200"},
   valores: {valor: "100.00", trib_issqn: "1", tp_ret_issqn: "1", pis_cofins: nil},
-  competencia: Date.new(2026, 10, 20), serie: "900", numero: "1", now: Time.now - 60,
+  competencia: Date.new(2026, 10, 20), serie: "900", numero: "1",
   ver_aplic: "MeuApp-1"
 )
 # Opcional: servico[:informacoes_complementares] (até 2000 caracteres) vai em serv/infoCompl/xInfComp.

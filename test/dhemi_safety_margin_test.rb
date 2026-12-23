@@ -1,10 +1,10 @@
 require "time"
 require_relative "test_helper"
 
-# A Sefin recusa a DPS com dhEmi no futuro; o relógio do servidor pode estar adiantado
-# em relação ao dela. Sem `now:`, o dhEmi sai alguns segundos antes do relógio real.
+# A Sefin recusa com E0008 a DPS com dhEmi à frente do relógio dela, que em 23/12/2026 estava de 6 a 7 s atrasado em
+# parte dos servidores. Sem `now:`, o dhEmi sai um minuto antes do relógio real.
 class NfseNacionalDhEmiSafetyMarginTest < NfseNacional::TestCase
-  test "sem now explícito, dhEmi fica entre 4 e 10 segundos antes do relógio real" do
+  test "sem now explícito, dhEmi fica entre 59 e 65 segundos antes do relógio real" do
     started_at = Time.now
     xml = NfseNacional::Dps.new(
       ambiente: :homologacao,
@@ -16,7 +16,7 @@ class NfseNacionalDhEmiSafetyMarginTest < NfseNacional::TestCase
     ).to_xml
 
     dhemi = Time.iso8601(xml[%r{<dhEmi>([^<]+)</dhEmi>}, 1])
-    assert_operator dhemi, :<=, started_at - 4, "dhEmi sem margem de segurança: #{dhemi.iso8601}"
-    assert_operator dhemi, :>=, started_at - 10, "dhEmi com margem excessiva: #{dhemi.iso8601}"
+    assert_operator dhemi, :<=, started_at - 59, "dhEmi sem margem de segurança: #{dhemi.iso8601}"
+    assert_operator dhemi, :>=, started_at - 65, "dhEmi com margem excessiva: #{dhemi.iso8601}"
   end
 end

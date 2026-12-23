@@ -1,7 +1,8 @@
 require_relative "nfse_nacional/version"
 
 module NfseNacional
-  DHEMI_SAFETY_SECONDS = 5
+  # Em 23/12/2026, parte dos servidores da Sefin estava de 6 a 7 s atrasada e recusava a DPS (E0008) com folga de 5 s.
+  DHEMI_SAFETY_SECONDS = 60
   AMBIENTES = {producao: "1", homologacao: "2"}.freeze
   VER_APLIC = "nfse_nacional"
   VER_APLIC_MAX = 20

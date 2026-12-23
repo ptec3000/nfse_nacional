@@ -13,7 +13,7 @@ class NfseNacionalCancelamentoTest < NfseNacional::TestCase
     assert_equal %w[tpAmb verAplic dhEvento CNPJAutor chNFSe e101101], doc.at_xpath("//n:infPedReg", NS).element_children.map(&:name)
     assert_equal "2", doc.at_xpath("//n:tpAmb", NS).text
     assert_equal "OutroApp-1", doc.at_xpath("//n:verAplic", NS).text
-    assert_equal "2026-10-16T12:29:55-03:00", doc.at_xpath("//n:dhEvento", NS).text
+    assert_equal "2026-10-16T12:29:00-03:00", doc.at_xpath("//n:dhEvento", NS).text
     assert_equal "12345678000195", doc.at_xpath("//n:CNPJAutor", NS).text
     assert_equal KEY, doc.at_xpath("//n:chNFSe", NS).text
     assert_equal "Cancelamento de NFS-e", doc.at_xpath("//n:xDesc", NS).text
