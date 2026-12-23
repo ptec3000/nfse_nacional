@@ -87,7 +87,7 @@ module NfseNacional
         xml.DPS("xmlns" => "http://www.sped.fazenda.gov.br/nfse", "versao" => rtc ? "1.02" : @versao) do
           xml.infDPS("Id" => id) do
             xml.tpAmb @ambiente
-            xml.dhEmi (@now - DHEMI_SAFETY_SECONDS).strftime("%Y-%m-%dT%H:%M:%S%:z")
+            xml.dhEmi dh_emi.strftime("%Y-%m-%dT%H:%M:%S%:z")
             xml.verAplic @ver_aplic
             xml.serie @serie.to_s
             xml.nDPS @numero.to_s
@@ -277,6 +277,13 @@ module NfseNacional
     end
 
     private
+
+    # A folga não pode levar o dhEmi para a véspera da competência: a Sefin recusa a DPS (E0015).
+    def dh_emi
+      backdated = @now - DHEMI_SAFETY_SECONDS
+      competence_start = Time.new(@competencia.year, @competencia.month, @competencia.day, 0, 0, 0, @now.utc_offset)
+      competence_start.between?(backdated, @now) ? competence_start : backdated
+    end
 
     def blank_string?(value)
       value.to_s.strip.empty?

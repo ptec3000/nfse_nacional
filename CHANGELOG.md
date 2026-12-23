@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.10.1
+
+- A folga do `dhEmi` e do `dhEvento` passa de 5 para 60 segundos. Em 23/12/2026, parte dos servidores da Sefin de produção estava de 6 a 7 segundos atrasada e recusava a DPS com `E0008` (data de emissão posterior à do processamento).
+- Perto da meia-noite, o `dhEmi` não recua para antes do dia da competência, o que a Sefin recusa com `E0015`: ele fica em 00:00:00 desse dia.
+- Quem já passa `now:` recuado (o exemplo do README fazia isso) pode passar a hora real.
+- Testado na homologação em 23/12/2026: o cancelamento com `dhEvento` anterior à emissão da NFS-e foi aceito, e a DPS recusada com `E0008` foi autorizada em seguida com a mesma chave de idempotência e a hora certa.
+
 ## 0.10.0
 
 - `Client#consultar_dfe` busca documentos fiscais do contribuinte no ADN a partir do último NSU recebido. Para começar, informe zero.

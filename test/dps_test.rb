@@ -91,8 +91,21 @@ class NfseNacionalDpsTest < NfseNacional::TestCase
     end
   end
 
-  test "dhEmi recua cinco segundos preservando o offset" do
-    assert_equal "2026-10-16T12:29:55-03:00", text("dhEmi")
+  test "dhEmi recua sessenta segundos preservando o offset" do
+    assert_equal "2026-10-16T12:29:00-03:00", text("dhEmi")
+  end
+
+  test "dhEmi não recua para antes do dia da competência" do
+    now = Time.new(2026, 10, 16, 0, 0, 20, "-03:00")
+    assert_equal "2026-10-16T00:00:00-03:00", text("dhEmi", now: now, competencia: Date.new(2026, 10, 16))
+    assert_equal "2026-10-16T00:00:00-03:00", text("dhEmi", now: now + 40, competencia: Date.new(2026, 10, 16))
+    assert_equal "2026-10-16T00:00:01-03:00", text("dhEmi", now: now + 41, competencia: Date.new(2026, 10, 16))
+  end
+
+  test "dhEmi recua para a véspera quando a competência permite e nunca avança para uma competência futura" do
+    now = Time.new(2026, 10, 16, 0, 0, 20, "-03:00")
+    assert_equal "2026-10-15T23:59:20-03:00", text("dhEmi", now: now, competencia: Date.new(2026, 10, 15))
+    assert_equal "2026-10-15T23:59:20-03:00", text("dhEmi", now: now, competencia: Date.new(2026, 10, 17))
   end
 
   test "PIS e COFINS calculados com base padrão e base explícita" do
